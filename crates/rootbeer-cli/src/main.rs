@@ -7,6 +7,7 @@ mod newer;
 mod progress;
 mod remote;
 mod typegen;
+mod update;
 
 use std::path::PathBuf;
 
@@ -79,6 +80,9 @@ enum Commands {
     /// Apply the rootbeer configuration
     Apply(apply::Args),
 
+    /// Update packages in your configuration and your user profile
+    Update(update::Args),
+
     /// Remove store outputs that no profile generation on this machine uses
     Gc(drv::gc::Args),
 
@@ -91,8 +95,7 @@ enum Commands {
     /// View or change the git remote protocol for the source directory
     Remote(remote::Args),
 
-    /// Update the rootbeer in your user profile
-    #[command(visible_alias = "update")]
+    /// Update rootbeer, the same as `rb update rootbeer`
     SelfUpdate,
 
     /// Inspect package derivations and keys (catalog maintainers)
@@ -171,7 +174,8 @@ fn main() {
             remote::run(args);
             Ok(())
         }
-        Commands::SelfUpdate => drv::profile::self_update(),
+        Commands::Update(args) => update::run(args, cli.lua_dir.as_ref()),
+        Commands::SelfUpdate => update::self_update(cli.lua_dir.as_ref()),
         Commands::Drv(args) => {
             drv::run(args);
             Ok(())
@@ -187,16 +191,6 @@ fn main() {
 #[cfg(test)]
 mod command_tests {
     use super::*;
-
-    #[test]
-    fn self_update_keeps_legacy_alias() {
-        for command in ["self-update", "update"] {
-            assert!(matches!(
-                Cli::try_parse_from(["rb", command]).unwrap().command,
-                Commands::SelfUpdate
-            ));
-        }
-    }
 
     #[test]
     fn apply_controls_are_independent() {

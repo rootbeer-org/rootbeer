@@ -33,7 +33,7 @@ evaluated to. Editing a recipe in a way that changes the build makes
 `--locked` fail until you apply without it.
 
 For a one-off, `rb use --catalog ~/code/pdr my-tool` installs from a checkout
-into your user profile. `rb use --update` with no names leaves packages built
+into your user profile. `rb update` with no names leaves packages built
 this way alone, while naming one without `--catalog` moves it to the index's.
 
 With `--offline`, only builds already in the store will do.

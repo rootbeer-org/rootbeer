@@ -17,7 +17,7 @@ use rootbeer_profile::{
 use rootbeer_store::Store;
 use rootbeer_trust::Package;
 use std::cell::Cell;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::path::{Path, PathBuf};
 
@@ -329,6 +329,14 @@ pub(crate) fn install_default_apps(changed: Changed) -> Result<(), String> {
     install_apps(&profile, Removal::Delete, changed)
 }
 
+/// The names the configuration's packages install under.
+pub(crate) fn declared(
+    packages: Vec<(PackageRequest, Overrides)>,
+) -> Result<BTreeSet<String>, String> {
+    let (requests, _) = requests(packages)?;
+    Ok(requests.into_keys().collect())
+}
+
 /// What the configuration asks for by name, and the app settings it asks
 /// for each.
 fn requests(
@@ -410,7 +418,7 @@ enum Stale {
 }
 
 /// Picks the entries `rootbeer.lock` keeps. A pin keeps its entry only at its
-/// exact version, and `--update` moves pins too, onto a rebuilt key.
+/// exact version, and an update moves pins too, onto a rebuilt key.
 fn reconcile(
     lock: &Lock,
     platform: &str,
@@ -420,8 +428,9 @@ fn reconcile(
     let mut kept = BTreeMap::new();
     for (package, wanted) in requests {
         let locked = lock.get(package, platform);
-        let is_kept = locked
-            .is_some_and(|locked| !flags.should_update && wanted.is_answered_by(locked.into()));
+        let is_kept = locked.is_some_and(|locked| {
+            !flags.update.includes(package) && wanted.is_answered_by(locked.into())
+        });
 
         if let Some(locked) = locked.filter(|_| is_kept) {
             kept.insert(package.clone(), locked.clone());
@@ -502,6 +511,7 @@ fn same(current: &BTreeMap<String, Member>, members: &BTreeMap<String, Member>) 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use rootbeer_core::Update;
     use rootbeer_drv::{AppSettings, Updates};
     use rootbeer_trust::Output;
 
@@ -582,7 +592,15 @@ mod tests {
         lock.insert("jq", "aarch64-macos", locked("1.8.2"));
         let plain = PackageLockOptions::default();
         let update = PackageLockOptions {
-            should_update: true,
+            update: Update::Everything,
+            ..PackageLockOptions::default()
+        };
+        let only_fd = PackageLockOptions {
+            update: Update::Only(["fd".to_string()].into()),
+            ..PackageLockOptions::default()
+        };
+        let only_jq = PackageLockOptions {
+            update: Update::Only(["jq".to_string()].into()),
             ..PackageLockOptions::default()
         };
         let strict = PackageLockOptions {
@@ -599,6 +617,8 @@ mod tests {
         assert!(matches!(kept(Some("1.7"), &plain), Ok(false)));
         assert!(matches!(kept(None, &update), Ok(false)));
         assert!(matches!(kept(Some("1.8.2"), &update), Ok(false)));
+        assert!(matches!(kept(None, &only_fd), Ok(true)));
+        assert!(matches!(kept(None, &only_jq), Ok(false)));
         assert!(matches!(kept(Some("1.8.2"), &strict), Ok(true)));
 
         // A line the lock wasn't resolved from doesn't keep a version in it.

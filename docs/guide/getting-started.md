@@ -96,15 +96,14 @@ modules, and keep settings in Git.
 
 ## Update
 
-Run `rb self-update` to update Rootbeer through the signed package index. If Rootbeer
-is declared in your Lua configuration, use `rb apply --update` instead.
-To update tools installed with `rb use`, name them, or omit names to update all:
+Name the packages to update, or omit names to update all. This works for packages
+declared in Lua and those installed with `rb use`:
 
 ```sh
-rb use --update jq ripgrep
+rb update jq ripgrep
 ```
 
-Use `rb apply --update` for packages declared in Lua. See
+`rb self-update` updates Rootbeer the same way. See
 [updates and offline use](/guide/package-locks) for saved versions and locks.
 
 If you installed Rootbeer when it used `/opt/rootbeer`, run `rb migrate` once to

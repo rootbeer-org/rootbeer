@@ -1,3 +1,4 @@
+use std::collections::BTreeSet;
 use std::fmt::{Display, Formatter};
 use std::path::{Path, PathBuf};
 use std::{fs, io};
@@ -16,11 +17,30 @@ pub enum Mode {
     DryRun,
 }
 
-#[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Default, Clone, PartialEq, Eq)]
 pub struct PackageLockOptions {
-    pub should_update: bool,
+    pub update: Update,
     pub is_locked: bool,
     pub is_offline: bool,
+}
+
+/// Which locked packages resolve again instead of keeping their entries.
+#[derive(Debug, Default, Clone, PartialEq, Eq)]
+pub enum Update {
+    #[default]
+    Nothing,
+    Everything,
+    Only(BTreeSet<String>),
+}
+
+impl Update {
+    pub fn includes(&self, package: &str) -> bool {
+        match self {
+            Update::Nothing => false,
+            Update::Everything => true,
+            Update::Only(names) => names.contains(package),
+        }
+    }
 }
 
 impl Display for Mode {
@@ -105,7 +125,7 @@ impl Pipeline {
 
     /// Evaluate the Lua script and advance to the planned phase.
     pub fn plan(self) -> Result<PlannedPipeline, Error> {
-        if self.opts.package_lock.should_update
+        if self.opts.package_lock.update != Update::Nothing
             && (self.opts.package_lock.is_locked || self.opts.package_lock.is_offline)
         {
             return Err(io::Error::new(

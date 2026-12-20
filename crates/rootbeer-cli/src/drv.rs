@@ -21,7 +21,7 @@ mod trees;
 mod updates;
 mod version;
 
-pub(crate) use configuration::{check_lock, configure, install_default_apps};
+pub(crate) use configuration::{check_lock, configure, declared, install_default_apps};
 
 use rootbeer_cache::Cache;
 use rootbeer_drv::{

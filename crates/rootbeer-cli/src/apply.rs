@@ -1,11 +1,12 @@
+use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 
 use owo_colors::OwoColorize;
 use rootbeer_core::profile::{ProfileError, ProfileErrorContext};
-use rootbeer_core::{ExecutionHandler, Op, OpResult};
+use rootbeer_core::{ExecutionHandler, Op, OpResult, PackageLockOptions, PlannedPipeline, Update};
 
 /// Apply the rootbeer configuration
-#[derive(clap::Args, Debug)]
+#[derive(clap::Args, Debug, Default)]
 pub struct Args {
     /// Perform a dry run without making any changes
     #[arg(short = 'n', long)]
@@ -28,8 +29,8 @@ pub struct Args {
     #[arg(long)]
     pub offline: bool,
 
-    /// Refresh existing package resolutions, respecting explicit version pins
-    #[arg(long, conflicts_with_all = ["locked", "offline"])]
+    /// Updates every declared package. `rb update` replaces it
+    #[arg(long, hide = true, conflicts_with_all = ["locked", "offline"])]
     pub update: bool,
 
     /// Path to a .lua script to execute (default: data_dir/source/rootbeer.lua)
@@ -133,12 +134,32 @@ impl ExecutionHandler for CliHandler {
 }
 
 pub fn run(args: Args, lua_dir: Option<&PathBuf>) {
-    if args.update && (args.locked || args.offline) {
+    let update = match args.update {
+        true => Update::Everything,
+        false => Update::Nothing,
+    };
+
+    apply(plan(&args, update, lua_dir), &args);
+}
+
+/// An evaluated configuration that hasn't changed anything yet.
+pub(crate) struct Planned {
+    pipeline: PlannedPipeline,
+    script_dir: PathBuf,
+    package_lock: PackageLockOptions,
+}
+
+/// Evaluates the configuration. Applying it resolves `update`'s packages again.
+pub(crate) fn plan(args: &Args, update: Update, lua_dir: Option<&PathBuf>) -> Planned {
+    if update != Update::Nothing && (args.locked || args.offline) {
         eprintln!("error: --update cannot be combined with --locked or --offline");
         std::process::exit(1);
     }
 
-    let script = args.script.unwrap_or_else(rootbeer_core::script_path);
+    let script = args
+        .script
+        .clone()
+        .unwrap_or_else(rootbeer_core::script_path);
 
     if !script.exists() {
         eprintln!("error: script not found: {}", script.display());
@@ -156,13 +177,13 @@ pub fn run(args: Args, lua_dir: Option<&PathBuf>) {
         rootbeer_core::Mode::Apply
     };
     opts.force = args.force;
-    opts.profile = args.profile;
+    opts.profile = args.profile.clone();
     opts.package_lock = rootbeer_core::PackageLockOptions {
-        should_update: args.update,
+        update,
         is_locked: args.locked,
         is_offline: args.offline,
     };
-    let package_lock = opts.package_lock;
+    let package_lock = opts.package_lock.clone();
     let script_dir = opts.script_dir.clone();
 
     if let Some(lua_dir) = lua_dir {
@@ -187,7 +208,7 @@ pub fn run(args: Args, lua_dir: Option<&PathBuf>) {
         pipeline.plan()
     };
 
-    let mut planned = plan_result.unwrap_or_else(|e| {
+    let pipeline = plan_result.unwrap_or_else(|e| {
         match &e {
             rootbeer_core::Error::Profile(pe) => {
                 eprintln!("{} {pe}", "✗".red().bold());
@@ -199,6 +220,37 @@ pub fn run(args: Args, lua_dir: Option<&PathBuf>) {
         }
         std::process::exit(1);
     });
+
+    Planned {
+        pipeline,
+        script_dir,
+        package_lock,
+    }
+}
+
+impl Planned {
+    /// The names the configuration's packages install under.
+    pub(crate) fn declared(&self) -> Result<BTreeSet<String>, String> {
+        let packages = self
+            .pipeline
+            .ops()
+            .iter()
+            .filter_map(|op| match op {
+                Op::Package { request, overrides } => Some((request.clone(), *overrides)),
+                _ => None,
+            })
+            .collect();
+
+        crate::drv::declared(packages)
+    }
+}
+
+pub(crate) fn apply(config: Planned, args: &Args) {
+    let Planned {
+        pipeline: mut planned,
+        script_dir,
+        package_lock,
+    } = config;
 
     // Before the rest, so commands the configuration runs can use them.
     let mut should_install_apps = false;

@@ -5,41 +5,45 @@ Rootbeer keeps the versions it installed so your tools don't change unexpectedly
 them in `rootbeer.lock` alongside `init.lua`. `rb run` records nothing and uses
 the index's current default each time.
 
-## Update tools installed with use
+## Update packages
 
 ```sh
-rb use --update jq ripgrep
-rb use --update
+rb update neovim
+rb update neovim ripgrep
+rb update
 ```
 
-`rb use --update` moves the packages you name, or every package with no names, to
-what the index has now, keeping your other tools. An exact request such as
-`jq@1.8.2` pins that version, including with `--update`, though it can move to a
+`rb update` moves the packages you name, or every package with no names, to what
+the index has now, and leaves the rest where they are. It finds each package
+wherever it's installed:
+
+- A package your Lua configuration declares moves in `rootbeer.lock`, and the
+  configuration applies. Review and commit the lock alongside `init.lua`.
+- A package you installed with `rb use` moves in your user profile.
+- A package in both moves in both. Naming a package in neither is an error.
+
+When none of the named packages are in your configuration, it isn't applied.
+Pass `--profile` if your configuration's profile strategy reads one from the
+command line.
+
+Leave the version out of a declaration to follow the index's default for your
+platform, usually the newest release, and run `rb update` when you want it. An
+exact request such as `jq@1.8.2` pins that version, though it can move to a
 rebuild of the same version. A release line such as `node@24` or a range such as
 `jq@^1.7` moves to the newest release it allows. Packages built from a local
 checkout are left alone unless you name them.
 
-These commands do not read or modify your configuration's `rootbeer.lock`.
-
-## Update a Lua configuration
-
-```sh
-rb apply --update
-```
-
-This refreshes packages declared in your configuration and saves the results in
-`rootbeer.lock`. Review and commit that file alongside `init.lua`. Exact versions
-in your configuration stay fixed.
+## Apply a Lua configuration
 
 | Command | Versions and lockfile | Package network access |
 | --- | --- | --- |
 | `rb apply` | Keep locked entries that still answer their declarations; resolve new or changed ones. | Allowed when needed. |
-| `rb apply --update` | Resolve every declaration again, respecting explicit version pins. | Allowed. |
 | `rb apply --locked` | Require a matching lock; never write it. | Allowed to fetch locked outputs. |
 | `rb apply --offline` | Resolve nothing new; fail if a locked output isn't in the store. | None. |
 | `rb apply --locked --offline` | Require a matching lock and every locked output in the store. | None. |
+| `rb update [names]` | Resolve the named declarations, or every one, again, respecting explicit version pins. | Allowed. |
 
-`--locked` and `--offline` are independent. `--update` conflicts with either.
+`--locked` and `--offline` are independent.
 Adding a package during plain apply does not upgrade unrelated packages. Removing
 packages updates the lock, including when the final package is removed.
 
@@ -48,10 +52,10 @@ lock written by a newer `rb` makes Rootbeer run that newer release instead.
 
 ## Update Rootbeer
 
-`rb self-update` (also `rb update`) installs the latest `rootbeer` package from
-the signed index into your user profile. A pinned version stays pinned. If your
-Lua configuration installs Rootbeer, it directs you to `rb apply --update`
-instead and never changes your lock implicitly.
+`rb self-update` is `rb update rootbeer`. It moves Rootbeer wherever it's
+installed, your configuration's lock included, and a pinned version stays
+pinned. When nothing installed Rootbeer yet, it installs the latest into your
+user profile.
 
 ## What offline mode covers
 
