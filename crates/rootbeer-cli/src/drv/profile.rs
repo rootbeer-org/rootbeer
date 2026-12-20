@@ -24,8 +24,8 @@ pub(crate) struct UseArgs {
     /// platform's default or the latest release
     #[arg(required_unless_present = "should_update")]
     packages: Vec<String>,
-    /// Move these packages, or every package, to what the index has now
-    #[arg(long = "update")]
+    /// Updates these packages, or every package. `rb update` replaces it
+    #[arg(long = "update", hide = true)]
     should_update: bool,
     /// A checkout of recipes, with `packages/` and `host.lua`, whose
     /// packages stand in for the index's. Only the packages named are built
@@ -413,20 +413,55 @@ fn copies(apps: &[InstalledApp], package: &str, member: &Member) -> String {
     }
 }
 
-/// Updates the rootbeer in `user`, or installs it there. A configuration that
-/// installs rootbeer updates it instead.
-pub(crate) fn self_update() -> Result<(), String> {
+/// What the profile `name` has, nothing before its first generation.
+pub(crate) fn packages(name: &str) -> Result<BTreeSet<String>, String> {
+    if fs::symlink_metadata(profiles()).is_err_and(|error| error.kind() == io::ErrorKind::NotFound)
+    {
+        return Ok(BTreeSet::new());
+    }
+
+    let profile = Profile::open_shared(&directory(false)?, name).map_err(profile_error)?;
+    let current = profile.current().map_err(profile_error)?;
+    Ok(current
+        .map(|generation| generation.packages.into_keys().collect())
+        .unwrap_or_default())
+}
+
+/// Moves `names` in `user`, or with none named everything but what a local
+/// catalog built.
+pub(crate) fn update(names: &BTreeSet<String>) -> Result<(), String> {
+    let directory = directory(true)?;
+    let profile = Profile::open(&directory, USER).map_err(profile_error)?;
+    let generation = current(&profile)?;
+    let requests = generation
+        .packages
+        .iter()
+        .filter(|(name, _)| names.contains(*name))
+        .map(|(name, member)| (name.clone(), unpinned(member)))
+        .collect::<BTreeMap<_, _>>();
+
+    // An empty request would update everything.
+    if !names.is_empty() && requests.is_empty() {
+        return Ok(());
+    }
+
+    let requests = planned(&generation.packages, requests, true);
+    install_requests(
+        &profile,
+        generation,
+        requests,
+        &LazyIndex::new(&Source::default()),
+        None,
+        Overrides::default(),
+        |_, error| Err(error),
+    )
+}
+
+pub(crate) fn install_rootbeer() -> Result<(), String> {
     let directory = directory(true)?;
     let user = Profile::open(&directory, USER).map_err(profile_error)?;
     let generation = current(&user)?;
-    if !generation.packages.contains_key("rootbeer") && has_rootbeer(&directory, DEFAULT)? {
-        return Err(
-            "your configuration installs rootbeer. Update it with `rb apply --update`".into(),
-        );
-    }
-
     let requests = BTreeMap::from([("rootbeer".to_string(), Wanted::Index(None))]);
-    let requests = planned(&generation.packages, requests, true);
     install_requests(
         &user,
         generation,
@@ -451,18 +486,7 @@ pub(crate) fn keep_rootbeer() -> Result<(), String> {
         return Ok(());
     }
 
-    let user = Profile::open(&directory, USER).map_err(profile_error)?;
-    let generation = current(&user)?;
-    let requests = BTreeMap::from([("rootbeer".to_string(), Wanted::Index(None))]);
-    install_requests(
-        &user,
-        generation,
-        requests,
-        &LazyIndex::new(&Source::default()),
-        None,
-        Overrides::default(),
-        |_, error| Err(error),
-    )
+    install_rootbeer()
 }
 
 fn has_rootbeer(directory: &Path, name: &str) -> Result<bool, String> {

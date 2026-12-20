@@ -90,7 +90,7 @@ rb use google-chrome --updates rootbeer
 rb use orbstack --location system
 ```
 
-`rb use` remembers these settings, so a later `rb use --update` keeps them.
+`rb use` remembers these settings, so a later `rb update` keeps them.
 Asking for `user` on an app that needs `/Applications` is an error, as is setting
 either on a package without apps.
 
@@ -199,11 +199,11 @@ shell leaves it alone:
 rb use 'python@>=3.14,<3.16'
 ```
 
-A line or range stays on what it first resolved to until you pass `--update`,
+A line or range stays on what it first resolved to until you run `rb update`,
 which moves it to the newest release it allows and never outside it.
 
 `rb run` uses the current default each time. `rb use` and `rb apply` keep what
-they installed until you pass `--update`, and exact versions stay fixed. See
+they installed until you run `rb update`, and exact versions stay fixed. See
 [updates and offline use](/guide/package-locks) for each workflow.
 
 ## Set up your shell

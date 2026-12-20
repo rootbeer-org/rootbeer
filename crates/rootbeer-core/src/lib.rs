@@ -10,7 +10,7 @@ pub mod profile;
 mod tools;
 
 pub use executor::{ExecutionHandler, ExecutionReport, OpResult};
-pub use pipeline::{Mode, Options, PackageLockOptions, Pipeline, PlannedPipeline};
+pub use pipeline::{Mode, Options, PackageLockOptions, Pipeline, PlannedPipeline, Update};
 pub use plan::{AgeIdentity, Op, WriteSource};
 pub use profile::ProfileError;
 

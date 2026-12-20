@@ -75,8 +75,8 @@ zsh.config({
 [Find packages](https://rbpkg.com/packages/) to add to `init.lua`, then run
 `rb apply`, then run `eval "$(rb env)"` to use the installed commands.
 The Zsh example above also loads them automatically in Zsh login shells.
-Commit `rootbeer.lock` to save your package versions, and run `rb apply --update`
-when you want to update them. See the
+Commit `rootbeer.lock` to save your package versions, and run `rb update` (or
+`rb update <name>`) when you want to update them. See the
 [package guide](https://rbpkg.com/guide/packages) for other shells and version selection.
 
 ## Key Ideas

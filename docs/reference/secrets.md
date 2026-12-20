@@ -25,7 +25,7 @@ tools during a dry run.
 
 Your normal 1Password account authentication still applies. Touch ID / biometric
 prompts surface synchronously when the CLI runs. The provider version is pinned
-by Rootbeer; `apply --update` does not change this internal dependency.
+by Rootbeer; `rb update` does not change this internal dependency.
 
 **Use a secret in a config file:**
 
